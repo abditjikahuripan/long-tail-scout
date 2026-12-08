@@ -31,8 +31,9 @@ and what is missing.
 
 ![Due-diligence memo for CLAUDIA, a trending-pool token](screenshots/03-memo-claudia.png)
 
-**Demo video (1:27):** [`long-tail-scout-demo.mp4`](long-tail-scout-demo.mp4) —
-screen recording of the real app (BONK + CLAUDIA scouts) with English narration.
+**Demo video (1:15):** [`long-tail-scout-demo.mp4`](long-tail-scout-demo.mp4) —
+screen recording of the real app in pro mode (BONK 93 + CLAUDIA 83 + unknown-mint
+35 scouts) with English narration.
 
 ## Quick start (no API key needed)
 
@@ -85,8 +86,9 @@ an unknown mint **35/100 AVOID**.
 In free demo mode (no key) the same scouts score BONK 87, Jupiter 83, CLAUDIA 72,
 unknown 35 — the key adds GT Score, top-pool detail (pool age + reserves),
 pool OHLCV (real 7d move + volatility) and top holders as a fallback when the
-public Solana RPC rate-limits. **Demo video below was recorded in free demo mode**
-(scores 87 / 72 / 83); the screenshots above show the key-mode memos.
+public Solana RPC rate-limits. **Demo video below was recorded in pro mode with
+the free hackathon Analyst key** (BONK 93, CLAUDIA 83, unknown mint 35); the
+screenshots above show the same key-mode memos.
 
 ## How the Trust Score works
 
