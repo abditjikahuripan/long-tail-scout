@@ -250,7 +250,14 @@ function computeScore(ctx) {
         : 'Both mint and freeze authorities still active — issuer can mint more or freeze holders.',
       'Solana RPC getAccountInfo');
   } else {
-    add('Mint & freeze authority', 12, 25, 'Solana RPC unreachable — scored neutral, verify manually.', 'Solana RPC getAccountInfo');
+    // mintInfo is null: either the RPC could not be reached, or the address
+    // is not an SPL token mint at all (getMintInfo throws a distinct error
+    // for that case) — say which one, never blame the RPC when it answered.
+    const notMint = ctx.mintError && /not an SPL token mint/i.test(ctx.mintError);
+    add('Mint & freeze authority', 12, 25,
+      notMint ? 'Not an SPL token mint on Solana mainnet — scored neutral, verify manually.'
+        : 'Solana RPC unreachable — scored neutral, verify manually.',
+      'Solana RPC getAccountInfo');
   }
   // 2. Liquidity — 20. Pool reserves when available; otherwise 24h trading
   // volume as an honest proxy (labelled as such in the reason + source).
@@ -263,11 +270,19 @@ function computeScore(ctx) {
     else add('Liquidity depth', 0, 20, `Almost no pool liquidity (${fmtUsd(liq)}) — may be untradeable.`, 'GET /onchain/networks/solana/trending_pools · reserve_in_usd');
   } else if (ctx.fallbackVolume != null) {
     const v = ctx.fallbackVolume;
-    if (v >= 10e6) add('Liquidity depth', 20, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 1e6) add('Liquidity depth', 15, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 100e3) add('Liquidity depth', 10, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 10e3) add('Liquidity depth', 5, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded, thin).`, 'GET /coins/{id} · total_volume (proxy)');
-    else add('Liquidity depth', 0, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded, almost none).`, 'GET /coins/{id} · total_volume (proxy)');
+    // When a key-mode top pool exists, its single-pool reserve IS known and
+    // shown in the memo — but it is deliberately not used for scoring (one
+    // pool is not representative; the coin aggregate is). Say that plainly
+    // instead of claiming "no pool reserve data".
+    const kr = ctx.keyPoolReserves;
+    const why = kr != null
+      ? `Top-pool reserve (${fmtUsd(kr)}) is a single pool — not used for scoring; scored from 24h volume instead (${fmtUsd(v)} traded`
+      : `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded`;
+    if (v >= 10e6) add('Liquidity depth', 20, 20, `${why}).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 1e6) add('Liquidity depth', 15, 20, `${why}).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 100e3) add('Liquidity depth', 10, 20, `${why}).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 10e3) add('Liquidity depth', 5, 20, `${why}, thin).`, 'GET /coins/{id} · total_volume (proxy)');
+    else add('Liquidity depth', 0, 20, `${why}, almost none).`, 'GET /coins/{id} · total_volume (proxy)');
   } else add('Liquidity depth', 5, 20, 'No pool liquidity or volume data available.', 'GET /onchain/networks/solana/trending_pools');
   // 3. Volume health — 15
   const vol = ctx.pool?.volume24hUsd, fdv = ctx.pool?.fdvUsd;
@@ -529,7 +544,7 @@ app.get('/api/scout', async (req, res) => {
 
     // 5) Solana RPC — mint authority, freeze authority, supply, holders.
     // Both RPC calls launch in parallel; holder data is best-effort.
-    let mintInfo = null, holderConcentration = null;
+    let mintInfo = null, holderConcentration = null, mintError = null;
     if (targetMint) {
       const t0 = Date.now();
       const mintP = getMintInfo(targetMint).catch((e) => { throw e; });
@@ -540,6 +555,7 @@ app.get('/api/scout', async (req, res) => {
         mintInfo = await mintP;
         trace.push({ step: 'Mint security', endpoint: 'Solana RPC getAccountInfo', status: 'ok', ms: Date.now() - t0, detail: `mint authority ${mintInfo.mintAuthority ? 'ACTIVE' : 'revoked'}, freeze authority ${mintInfo.freezeAuthority ? 'ACTIVE' : 'revoked'}, supply ${mintInfo.supply.toLocaleString()}` });
       } catch (e) {
+        mintError = e.message;
         trace.push({ step: 'Mint security', endpoint: 'Solana RPC getAccountInfo', status: 'error', ms: Date.now() - t0, detail: e.message });
       }
       if (mintInfo) {
@@ -682,7 +698,7 @@ app.get('/api/scout', async (req, res) => {
     // history), but its reserves/volume never replace coin aggregates.
     const scoringPool = targetPool ? { ...targetPool }
       : coin ? { liquidityUsd: null, volume24hUsd: coin.volume24hUsd ?? null, fdvUsd: coin.fdvUsd ?? null, poolAgeDays: keyPool?.poolAgeDays ?? null } : null;
-    const score = computeScore({ pool: scoringPool, coin, mintInfo, holderConcentration, change7dPct, volatilityDailyPct, volatilitySource, gtScore, fallbackVolume: coin?.volume24hUsd ?? null });
+    const score = computeScore({ pool: scoringPool, coin, mintInfo, mintError, holderConcentration, change7dPct, volatilityDailyPct, volatilitySource, gtScore, keyPoolReserves: keyPool?.liquidityUsd ?? null, fallbackVolume: coin?.volume24hUsd ?? null });
 
     const name = coin?.name || targetPool?.name?.split(' / ')[0] || (targetMint ? targetMint.slice(0, 8) + '…' : 'Unknown token');
     const summary = buildSummary({ name, score, pool: targetPool, keyPool, coin, mintInfo, change7dPct, livePriceUsd });

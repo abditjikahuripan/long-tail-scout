@@ -98,7 +98,7 @@ only supplies raw data.
 | Factor | Max | What it measures | Source |
 |---|---|---|---|
 | Mint & freeze authority | 25 | Revoked authorities score full marks; active ones score 0 | Solana RPC `getAccountInfo` |
-| Liquidity depth | 20 | Pool reserves in USD; 24h volume as a labelled proxy when no pool data is available | `trending_pools` · `reserve_in_usd`, else `/coins/{id}` · `total_volume` |
+| Liquidity depth | 20 | Pool reserves in USD when the mint's pool is in the trending/new list; otherwise 24h volume as a labelled proxy. A key-mode top-pool reserve is shown in the memo but never used for this score (one pool is not representative — the coin aggregate is) | `trending_pools` · `reserve_in_usd`, else `/coins/{id}` · `total_volume` |
 | Volume vs size | 15 | 24h volume as % of FDV | `trending_pools` · `volume_usd` / `fdv_usd`, else `/coins/{id}` · `total_volume` / FDV |
 | Price stability (7d) | 15 | 7-day move + daily volatility (std dev of log returns) | Pool OHLCV (key mode), else `/coins/{id}/market_chart?days=7` |
 | Holder concentration | 10 | Share owned by the top 10 wallets (neutral 5/10 when neither source answers) | Solana RPC `getTokenLargestAccounts`, fallback CoinGecko `top_holders` (key mode) |
@@ -187,7 +187,13 @@ long-tail-scout/
 - **No secrets in the repo:** `.env` is git-ignored; only `.env.example` (no real key)
   is committed. The browser never sees any key.
 - **Original work:** built from scratch for this hackathon (1–15 Dec 2026); not a
-  reskin of any Builder Kit recipe.
+  reskin of any Builder Kit recipe. What is original here, not in the kit
+  recipes: a full **agent trace** where every number in the memo is labelled
+  with the exact endpoint that produced it; a fixed-weight **6-factor Trust
+  Score** with a published rubric; **dual-source 7d verification** (pool OHLCV
+  vs coin market_chart, both shown with sources when they disagree); and an
+  **honest-gap design** — figures that cannot be verified are shown as
+  unavailable with the reason, never invented.
 
 ## Limitations (honest)
 
