@@ -31,6 +31,9 @@ and what is missing.
 
 ![Due-diligence memo for CLAUDIA, a trending-pool token](screenshots/03-memo-claudia.png)
 
+**Demo video (1:27):** [`long-tail-scout-demo.mp4`](long-tail-scout-demo.mp4) —
+screen recording of the real app (BONK + CLAUDIA scouts) with English narration.
+
 ## Quick start (no API key needed)
 
 ```bash
