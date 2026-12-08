@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LongTail Scout — Solana Token Due-Diligence Agent</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">🔎</div>
+    <div>
+      <h1>LongTail Scout</h1>
+      <p class="tagline">Solana Token Due-Diligence Agent · Track: AI Agents</p>
+    </div>
+  </div>
+  <div class="top-meta">
+    <span id="modeBadge" class="badge">checking…</span>
+    <span class="attr">Data by <strong>CoinGecko API</strong></span>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h2>Paste a Solana mint. Get a sourced due-diligence memo.</h2>
+    <p>LongTail Scout runs a CoinGecko + Solana pipeline and scores the token 0–100.
+       Every number shows the endpoint it came from. <strong>Scores are computed by
+       LongTail Scout, not CoinGecko.</strong></p>
+    <form id="scoutForm" class="scout-form">
+      <input id="mintInput" type="text" spellcheck="false" autocomplete="off"
+        placeholder="Solana mint address — e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263 (BONK)">
+      <button type="submit" id="scoutBtn">Scout this token →</button>
+    </form>
+    <div class="examples">
+      <span>Try:</span>
+      <button class="chip" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+      <button class="chip" data-query="solana">Solana (SOL)</button>
+      <button class="chip" data-query="dogwifhat">dogwifhat (WIF)</button>
+      <button class="chip" data-query="jupiter">Jupiter (JUP)</button>
+      <span class="hint">…or pick a token below.</span>
+    </div>
+    <p id="statusLine" class="status" role="status"></p>
+    <div id="progress" class="progress hidden"><div class="bar"></div><span id="progressText">Running pipeline…</span></div>
+  </section>
+
+  <section id="memoSection" class="memo hidden" aria-live="polite"></section>
+
+  <section class="watchlist">
+    <div class="section-head">
+      <h2>◎ Top Solana ecosystem tokens</h2>
+      <span class="src">Source: <code>GET /coins/markets?category=solana-ecosystem</code></span>
+    </div>
+    <p class="section-sub">Live from CoinGecko. Click any token to scout it.</p>
+    <div id="watchlistGrid" class="grid"><p class="muted">Loading Solana tokens…</p></div>
+    <div id="poolsSection" class="hidden" style="margin-top:28px">
+      <div class="section-head">
+        <h2>🔥 Trending Solana pools (on-chain)</h2>
+        <span class="src">Source: <code>GET /onchain/networks/solana/trending_pools</code> + <code>/new_pools</code></span>
+      </div>
+      <p class="section-sub">Pool data is opportunistic in free demo mode — CoinGecko sometimes requires a key for these endpoints. When it is unavailable this section hides itself and the memo falls back to coin market data.</p>
+      <div id="poolsGrid" class="grid"></div>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>How the Trust Score works</h2>
+    <p class="muted">The score is <strong>our own computation</strong> — CoinGecko supplies raw data, never the score.
+       Weights are fixed and shown with every memo:</p>
+    <ol class="weights">
+      <li><strong>Mint &amp; freeze authority — 25 pts.</strong> Revoked authorities score full marks; active ones score 0. <span class="src">Solana RPC getAccountInfo</span></li>
+      <li><strong>Liquidity depth — 20 pts.</strong> Pool reserves in USD when the on-chain endpoints answer; otherwise 24h trading volume as a labelled proxy. <span class="src">trending_pools · reserve_in_usd, else /coins/{id} · total_volume</span></li>
+      <li><strong>Volume vs size — 15 pts.</strong> 24h volume as % of FDV. <span class="src">trending_pools · volume_usd / fdv_usd</span></li>
+      <li><strong>Price stability (7d) — 15 pts.</strong> 7-day move + daily volatility. <span class="src">/coins/{id}/market_chart</span></li>
+      <li><strong>Holder concentration — 10 pts.</strong> Share owned by the top 10 wallets. <span class="src">Solana RPC getTokenLargestAccounts</span></li>
+      <li><strong>Listing &amp; track record — 15 pts.</strong> Listed on CoinGecko + pool age. <span class="src">/coins/{id} + pool data</span></li>
+    </ol>
+    <p class="verdict-key"><strong>Verdict:</strong> <span class="v-research">≥ 70 RESEARCH</span> · <span class="v-caution">40–69 CAUTION</span> · <span class="v-avoid">&lt; 40 AVOID</span></p>
+    <p class="disclaimer">⚠️ Research only — not financial advice. Long-tail tokens can lose most of their value in hours.
+       Always verify the mint address yourself; a similar name or logo is not proof of identity.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Data by <strong>CoinGecko API</strong> · On-chain checks via the public Solana RPC · Scores, verdicts and summaries are computed by LongTail Scout, not CoinGecko.</p>
+  <p>Built for the Long Tail hackathon (CoinGecko API × Solana, Superteam Earn), 1–15 Dec 2026. Free demo mode needs no API key; set <code>COINGECKO_API_KEY</code> to unlock key-gated endpoints (GT Score, holders, OHLCV).</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
