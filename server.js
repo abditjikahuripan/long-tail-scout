@@ -263,21 +263,26 @@ function computeScore(ctx) {
     else add('Liquidity depth', 0, 20, `Almost no pool liquidity (${fmtUsd(liq)}) — may be untradeable.`, 'GET /onchain/networks/solana/trending_pools · reserve_in_usd');
   } else if (ctx.fallbackVolume != null) {
     const v = ctx.fallbackVolume;
-    if (v >= 10e6) add('Liquidity depth', 20, 20, `No pool reserve data in free mode — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 1e6) add('Liquidity depth', 15, 20, `No pool reserve data in free mode — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 100e3) add('Liquidity depth', 10, 20, `No pool reserve data in free mode — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
-    else if (v >= 10e3) add('Liquidity depth', 5, 20, `No pool reserve data in free mode — scored from 24h volume instead (${fmtUsd(v)} traded, thin).`, 'GET /coins/{id} · total_volume (proxy)');
-    else add('Liquidity depth', 0, 20, `No pool reserve data in free mode — scored from 24h volume instead (${fmtUsd(v)} traded, almost none).`, 'GET /coins/{id} · total_volume (proxy)');
+    if (v >= 10e6) add('Liquidity depth', 20, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 1e6) add('Liquidity depth', 15, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 100e3) add('Liquidity depth', 10, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded).`, 'GET /coins/{id} · total_volume (proxy)');
+    else if (v >= 10e3) add('Liquidity depth', 5, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded, thin).`, 'GET /coins/{id} · total_volume (proxy)');
+    else add('Liquidity depth', 0, 20, `No pool reserve data — scored from 24h volume instead (${fmtUsd(v)} traded, almost none).`, 'GET /coins/{id} · total_volume (proxy)');
   } else add('Liquidity depth', 5, 20, 'No pool liquidity or volume data available.', 'GET /onchain/networks/solana/trending_pools');
   // 3. Volume health — 15
   const vol = ctx.pool?.volume24hUsd, fdv = ctx.pool?.fdvUsd;
-  if (vol == null || fdv == null || fdv <= 0) add('Volume vs size', 5, 15, 'Volume data missing — scored neutral.', 'GET /onchain/networks/solana/trending_pools');
+  // Volume/FDV comes from the pool when one was found, else from the coin's
+  // own market data — label the source honestly.
+  const volSrc = ctx.pool?.poolAddress
+    ? 'GET /onchain/networks/solana/trending_pools'
+    : 'GET /coins/{id} · market_data (total_volume / FDV)';
+  if (vol == null || fdv == null || fdv <= 0) add('Volume vs size', 5, 15, 'Volume data missing — scored neutral.', volSrc);
   else {
     const r = vol / fdv;
-    if (r >= 0.05) add('Volume vs size', 15, 15, `24h volume is ${(r * 100).toFixed(1)}% of FDV — actively traded.`, 'GET /onchain/networks/solana/trending_pools');
-    else if (r >= 0.02) add('Volume vs size', 11, 15, `24h volume is ${(r * 100).toFixed(1)}% of FDV.`, 'GET /onchain/networks/solana/trending_pools');
-    else if (r >= 0.005) add('Volume vs size', 7, 15, `24h volume is only ${(r * 100).toFixed(1)}% of FDV — quiet market.`, 'GET /onchain/networks/solana/trending_pools');
-    else add('Volume vs size', 3, 15, `24h volume is ${(r * 100).toFixed(2)}% of FDV — barely traded.`, 'GET /onchain/networks/solana/trending_pools');
+    if (r >= 0.05) add('Volume vs size', 15, 15, `24h volume is ${(r * 100).toFixed(1)}% of FDV — actively traded.`, volSrc);
+    else if (r >= 0.02) add('Volume vs size', 11, 15, `24h volume is ${(r * 100).toFixed(1)}% of FDV.`, volSrc);
+    else if (r >= 0.005) add('Volume vs size', 7, 15, `24h volume is only ${(r * 100).toFixed(1)}% of FDV — quiet market.`, volSrc);
+    else add('Volume vs size', 3, 15, `24h volume is ${(r * 100).toFixed(2)}% of FDV — barely traded.`, volSrc);
   }
   // 4. Price stability — 15
   const chg = ctx.change7dPct ?? ctx.pool?.change24hPct;
@@ -292,11 +297,13 @@ function computeScore(ctx) {
   add('Price stability (7d)', pts, 15, why, ctx.volatilitySource || 'GET /coins/{id}/market_chart');
   // 5. Holder concentration — 10
   const hc = ctx.holderConcentration;
-  if (!hc) add('Holder concentration', 5, 10, 'Top-holder data unavailable (public RPC limit) — scored neutral.', 'Solana RPC getTokenLargestAccounts');
-  else if (hc.top10SharePct <= 20) add('Holder concentration', 10, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — well spread.`, 'Solana RPC getTokenLargestAccounts');
-  else if (hc.top10SharePct <= 40) add('Holder concentration', 6, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}%.`, 'Solana RPC getTokenLargestAccounts');
-  else if (hc.top10SharePct <= 60) add('Holder concentration', 3, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — concentrated.`, 'Solana RPC getTokenLargestAccounts');
-  else add('Holder concentration', 0, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — a few wallets can dump the price.`, 'Solana RPC getTokenLargestAccounts');
+  // Source is RPC normally, or the CoinGecko top-holders fallback (key mode).
+  const hcSrc = hc?.source || 'Solana RPC getTokenLargestAccounts';
+  if (!hc) add('Holder concentration', 5, 10, 'Top-holder data unavailable (public RPC limit) — scored neutral.', hcSrc);
+  else if (hc.top10SharePct <= 20) add('Holder concentration', 10, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — well spread.`, hcSrc);
+  else if (hc.top10SharePct <= 40) add('Holder concentration', 6, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}%.`, hcSrc);
+  else if (hc.top10SharePct <= 60) add('Holder concentration', 3, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — concentrated.`, hcSrc);
+  else add('Holder concentration', 0, 10, `Top 10 holders own ${hc.top10SharePct.toFixed(1)}% — a few wallets can dump the price.`, hcSrc);
   // 6. Listing & age — 15
   let lp = 0; const bits = [];
   if (ctx.coin) { lp += 7; bits.push('listed on CoinGecko'); }
@@ -468,7 +475,7 @@ app.get('/api/scout', async (req, res) => {
       }
     }
     if (volatilityDailyPct == null && targetPool) {
-      volatilitySource = 'pool price_change (no OHLCV in free mode)';
+      volatilitySource = 'pool price_change (no OHLCV available)';
     }
 
     // 4) Comparables — nearest market caps in the same CoinGecko category.
@@ -555,23 +562,27 @@ app.get('/api/scout', async (req, res) => {
 
     // 6) KEY MODE enrichment (only when COINGECKO_API_KEY is set).
     // These endpoints return 401 in free demo mode — verified 2026-12-08.
-    let gtScore = null, keyExtras = null;
+    let gtScore = null, keyExtras = null, keyPool = null;
     if (API_KEY && targetMint) {
       try {
         const t0 = Date.now();
         const info = await cgFetch(`/onchain/networks/solana/tokens/${targetMint}/info`);
         const attr = info?.data?.attributes || {};
-        gtScore = num(attr.gt_score);
+        // GT Score arrives as a long float (e.g. 56.90120129870131) — round
+        // to 1 decimal for display. Scoring only notes its presence.
+        const g = num(attr.gt_score);
+        gtScore = g == null ? null : Math.round(g * 10) / 10;
         const holders = num(attr.holder_count ?? info?.data?.attributes?.holders);
         keyExtras = { gtScore, holders: holders ?? null, description: attr.description || null, websites: attr.websites || [], twitter: attr.twitter_handle || null };
         trace.push({ step: 'Token info (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}/info', status: 'ok', ms: Date.now() - t0, detail: `GT Score ${gtScore ?? '—'}, holders ${holders ?? '—'}` });
       } catch (e) {
         trace.push({ step: 'Token info (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}/info', status: 'error', ms: 0, detail: e.message });
       }
+      let topPools = [];
       try {
         const t0 = Date.now();
         const tp = await cgFetch(`/onchain/networks/solana/tokens/${targetMint}?include=top_pools`);
-        const topPools = (tp?.data?.relationships?.top_pools?.data || []).slice(0, 3).map((p) => p.id);
+        topPools = (tp?.data?.relationships?.top_pools?.data || []).slice(0, 3).map((p) => p.id);
         trace.push({ step: 'Top pools (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}?include=top_pools', status: 'ok', ms: Date.now() - t0, detail: `${topPools.length} top pools` });
         if (topPools.length && !targetPool) {
           keyExtras = { ...(keyExtras || {}), topPoolIds: topPools };
@@ -579,11 +590,50 @@ app.get('/api/scout', async (req, res) => {
       } catch (e) {
         trace.push({ step: 'Top pools (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}?include=top_pools', status: 'error', ms: 0, detail: e.message });
       }
-      if (targetPool) {
+      // Top-pool detail (key mode): when the token has no trending/new pool,
+      // the first top pool gives the token's real on-chain history (pool age)
+      // and a displayable pool. Its reserves/volume are NOT used for the
+      // liquidity/volume score — for listed tokens the coin-level aggregates
+      // (total volume, FDV) are the honest market-wide numbers; one pool's
+      // reserves would understate a token that trades on many venues.
+      if (topPools.length && !targetPool) {
         try {
           const t0 = Date.now();
-          const ohlcv = await cgFetch(`/onchain/networks/solana/pools/${targetPool.poolAddress}/ohlcv/day?limit=7`);
-          const rows = ohlcv?.data?.attributes?.ohlcv_list || [];
+          const pid = String(topPools[0]).replace(/^solana_/, '');
+          const pd = await cgFetch(`/onchain/networks/solana/pools/${pid}`);
+          const a = pd?.data?.attributes || {};
+          const created = a.pool_created_at ? new Date(a.pool_created_at) : null;
+          keyPool = {
+            poolAddress: pid,
+            name: a.name || a.pool_name || null,
+            dex: pd?.data?.relationships?.dex?.data?.id || null,
+            baseMint: targetMint,
+            priceUsd: num(a.base_token_price_usd),
+            liquidityUsd: num(a.reserve_in_usd),
+            volume24hUsd: num(a.volume_usd?.h24),
+            fdvUsd: num(a.fdv_usd),
+            change24hPct: num(a.price_change_percentage?.h24),
+            poolCreatedAt: a.pool_created_at || null,
+            poolAgeDays: created ? (Date.now() - created.getTime()) / 86400000 : null,
+          };
+          keyExtras = { ...(keyExtras || {}), topPools: [keyPool] };
+          trace.push({ step: 'Top pool detail (key mode)', endpoint: 'GET /onchain/networks/solana/pools/{pool}', status: 'ok', ms: Date.now() - t0, detail: `${keyPool.name || pid} on ${keyPool.dex || '—'} · created ${keyPool.poolCreatedAt ? keyPool.poolCreatedAt.slice(0, 10) : '—'} · reserves ${fmtUsd(keyPool.liquidityUsd)}` });
+        } catch (e) {
+          trace.push({ step: 'Top pool detail (key mode)', endpoint: 'GET /onchain/networks/solana/pools/{pool}', status: 'error', ms: 0, detail: e.message });
+        }
+      }
+      // Pool OHLCV 7d (key mode): trending pool, or the top pool found above.
+      const ohlcvPool = targetPool || keyPool;
+      if (ohlcvPool) {
+        try {
+          const t0 = Date.now();
+          // limit=8 daily candles: 8 closes span 7 days (first → last close).
+          // NOTE (bug fixed 2026-12-08): the API returns candles NEWEST-first;
+          // rows must be sorted oldest-first before computing the 7d change,
+          // or the change comes out inverted (verified on CLAUDIA: -7.4% wrong
+          // vs +8.4% correct, market_chart +86% over the same week incl. Dec 1 dip).
+          const ohlcv = await cgFetch(`/onchain/networks/solana/pools/${ohlcvPool.poolAddress}/ohlcv/day?limit=8`);
+          const rows = (ohlcv?.data?.attributes?.ohlcv_list || []).slice().sort((a, b) => a[0] - b[0]);
           if (rows.length > 2) {
             const closes = rows.map((r) => Number(r[4])).filter((v) => v > 0);
             const rets = [];
@@ -592,9 +642,35 @@ app.get('/api/scout', async (req, res) => {
             if (sd != null) { volatilityDailyPct = sd * 100; volatilitySource = 'GET /onchain/networks/solana/pools/{pool}/ohlcv/day'; }
             change7dPct = ((closes[closes.length - 1] / closes[0]) - 1) * 100;
           }
-          trace.push({ step: 'Pool OHLCV 7d (key mode)', endpoint: 'GET /onchain/networks/solana/pools/{pool}/ohlcv/day', status: 'ok', ms: Date.now() - t0, detail: `${rows.length} daily candles` });
+          const firstDay = rows.length ? new Date(rows[0][0] * 1000).toISOString().slice(0, 10) : '—';
+          const lastDay = rows.length ? new Date(rows[rows.length - 1][0] * 1000).toISOString().slice(0, 10) : '—';
+          trace.push({ step: 'Pool OHLCV 7d (key mode)', endpoint: 'GET /onchain/networks/solana/pools/{pool}/ohlcv/day', status: 'ok', ms: Date.now() - t0, detail: `${rows.length} daily candles, ${firstDay} → ${lastDay}` });
         } catch (e) {
           trace.push({ step: 'Pool OHLCV 7d (key mode)', endpoint: 'GET /onchain/networks/solana/pools/{pool}/ohlcv/day', status: 'error', ms: 0, detail: e.message });
+        }
+      }
+      // Top holders (key mode, Analyst+): FALLBACK ONLY when the public
+      // Solana RPC could not return getTokenLargestAccounts. Same scoring
+      // bands as the RPC path; the source is labelled in trace + memo.
+      if (!holderConcentration) {
+        try {
+          const t0 = Date.now();
+          const th = await cgFetch(`/onchain/networks/solana/tokens/${targetMint}/top_holders`);
+          const hs = th?.data?.attributes?.holders || [];
+          if (hs.length) {
+            const top10 = hs.slice(0, 10).reduce((s, h) => s + Number(h.percentage || 0), 0);
+            holderConcentration = {
+              top10SharePct: top10,
+              top10Count: Math.min(10, hs.length),
+              largestSinglePct: Number(hs[0].percentage || 0),
+              source: 'GET /onchain/networks/solana/tokens/{address}/top_holders (CoinGecko, key mode)',
+            };
+            trace.push({ step: 'Top holders (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}/top_holders', status: 'ok', ms: Date.now() - t0, detail: `top 10 hold ${top10.toFixed(1)}% (fallback — Solana RPC rate-limited)` });
+          } else {
+            trace.push({ step: 'Top holders (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}/top_holders', status: 'error', ms: Date.now() - t0, detail: 'No holders returned' });
+          }
+        } catch (e) {
+          trace.push({ step: 'Top holders (key mode)', endpoint: 'GET /onchain/networks/solana/tokens/{address}/top_holders', status: 'error', ms: 0, detail: e.message });
         }
       }
     }
@@ -602,18 +678,20 @@ app.get('/api/scout', async (req, res) => {
     // 7) Score + verdict (OUR math — see README "How the Trust Score works").
     // If no trending pool was found, fall back to the coin's own volume/FDV
     // for the volume factor; liquidity itself stays pool-only (honest gap).
+    // Pool AGE may still come from the key-mode top pool (real on-chain
+    // history), but its reserves/volume never replace coin aggregates.
     const scoringPool = targetPool ? { ...targetPool }
-      : coin ? { liquidityUsd: null, volume24hUsd: coin.volume24hUsd ?? null, fdvUsd: coin.fdvUsd ?? null, poolAgeDays: null } : null;
+      : coin ? { liquidityUsd: null, volume24hUsd: coin.volume24hUsd ?? null, fdvUsd: coin.fdvUsd ?? null, poolAgeDays: keyPool?.poolAgeDays ?? null } : null;
     const score = computeScore({ pool: scoringPool, coin, mintInfo, holderConcentration, change7dPct, volatilityDailyPct, volatilitySource, gtScore, fallbackVolume: coin?.volume24hUsd ?? null });
 
     const name = coin?.name || targetPool?.name?.split(' / ')[0] || (targetMint ? targetMint.slice(0, 8) + '…' : 'Unknown token');
-    const summary = buildSummary({ name, score, pool: targetPool, coin, mintInfo, change7dPct, livePriceUsd });
+    const summary = buildSummary({ name, score, pool: targetPool, keyPool, coin, mintInfo, change7dPct, livePriceUsd });
 
     res.json({
       mode: MODE,
       target: { mint: targetMint, poolAddress: targetPool?.poolAddress || null, query: query ? String(query) : null },
       name, symbol: coin?.symbol || targetPool?.baseSymbol || null,
-      coin, pool: targetPool, mintInfo, holderConcentration, keyExtras,
+      coin, pool: targetPool, keyPool, mintInfo, holderConcentration, keyExtras,
       price: { liveUsd: livePriceUsd, source: livePriceSource, change24hPct: coin?.change24hPct ?? targetPool?.change24hPct ?? null, change7dPct },
       volatility: { dailyPct: volatilityDailyPct, source: volatilitySource },
       comparables, comparablesSource,
@@ -627,12 +705,13 @@ app.get('/api/scout', async (req, res) => {
   }
 });
 
-function buildSummary({ name, score, pool, coin, mintInfo, change7dPct, livePriceUsd }) {
+function buildSummary({ name, score, pool, keyPool, coin, mintInfo, change7dPct, livePriceUsd }) {
   const lines = [];
   lines.push(`${name} scores ${score.score}/100 — verdict ${score.verdict}.`);
   if (livePriceUsd != null) lines.push(`It trades around $${livePriceUsd} per token.`);
   if (change7dPct != null) lines.push(`Over the last 7 days it moved ${fmtPct(change7dPct)}.`);
   if (pool?.liquidityUsd != null) lines.push(`Its top pool holds ${fmtUsd(pool.liquidityUsd)} of liquidity with ${fmtUsd(pool.volume24hUsd)} traded in 24h.`);
+  else if (keyPool?.liquidityUsd != null) lines.push(`Its top pool (${keyPool.name}) holds ${fmtUsd(keyPool.liquidityUsd)} of liquidity.`);
   if (mintInfo) {
     lines.push(mintInfo.mintAuthority
       ? 'The mint authority is still active, so new tokens can be created — that is the biggest structural risk here.'

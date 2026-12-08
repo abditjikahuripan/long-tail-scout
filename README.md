@@ -51,8 +51,12 @@ The app runs fully in **free demo mode** against the public CoinGecko API
 Copy `.env.example` to `.env` and set `COINGECKO_API_KEY` **only if you have
 your own key** (e.g. the free hackathon Analyst key). With a key the server
 switches to the Pro base URL (`https://pro-api.coingecko.com/api/v3`) and
-unlocks key-gated enrichment: GT Score, holder count, top pools and pool OHLCV.
-Without a key those fields are honestly shown as unavailable — never fabricated.
+unlocks key-gated enrichment: GT Score, top pools + top-pool detail (pool age,
+reserves, DEX), pool OHLCV (7d move + daily volatility from the pool's own
+candles), and top holders (Analyst+) as a fallback when the public Solana RPC
+rate-limits `getTokenLargestAccounts`. Without a key those fields are honestly
+shown as unavailable — never fabricated. Note: the token-info endpoint does
+**not** return a holder count, so no holder count is ever shown.
 
 ```bash
 cp .env.example .env
@@ -75,9 +79,14 @@ See [`.env.example`](.env.example). `.env` is git-ignored.
 4. Expand the **Trust Score breakdown** and the **agent trace** to see exactly how
    every point was earned and which endpoint produced each number.
 
-Example results (live, 8 Dec 2026, free demo mode): BONK **87/100 RESEARCH**,
-CLAUDIA (trending pool) **72/100 RESEARCH**, Jupiter **83/100 RESEARCH**,
+Example results (live, 8 Dec 2026, **with the free hackathon Analyst key**): BONK **93/100 RESEARCH**,
+Jupiter **86/100 RESEARCH**, CLAUDIA (trending pool) **83/100 RESEARCH**,
 an unknown mint **35/100 AVOID**.
+In free demo mode (no key) the same scouts score BONK 87, Jupiter 83, CLAUDIA 72,
+unknown 35 — the key adds GT Score, top-pool detail (pool age + reserves),
+pool OHLCV (real 7d move + volatility) and top holders as a fallback when the
+public Solana RPC rate-limits. **Demo video below was recorded in free demo mode**
+(scores 87 / 72 / 83); the screenshots above show the key-mode memos.
 
 ## How the Trust Score works
 
@@ -87,11 +96,11 @@ only supplies raw data.
 | Factor | Max | What it measures | Source |
 |---|---|---|---|
 | Mint & freeze authority | 25 | Revoked authorities score full marks; active ones score 0 | Solana RPC `getAccountInfo` |
-| Liquidity depth | 20 | Pool reserves in USD; 24h volume as a labelled proxy when pool data is unavailable in free mode | `trending_pools` · `reserve_in_usd`, else `/coins/{id}` · `total_volume` |
-| Volume vs size | 15 | 24h volume as % of FDV | `trending_pools` · `volume_usd` / `fdv_usd` |
-| Price stability (7d) | 15 | 7-day move + daily volatility (std dev of log returns) | `/coins/{id}/market_chart?days=7` |
-| Holder concentration | 10 | Share owned by the top 10 wallets (neutral 5/10 when the public RPC rate-limits) | Solana RPC `getTokenLargestAccounts` |
-| Listing & track record | 15 | Listed on CoinGecko (+7) + pool age (+0–8) | `/coins/{id}` + pool data |
+| Liquidity depth | 20 | Pool reserves in USD; 24h volume as a labelled proxy when no pool data is available | `trending_pools` · `reserve_in_usd`, else `/coins/{id}` · `total_volume` |
+| Volume vs size | 15 | 24h volume as % of FDV | `trending_pools` · `volume_usd` / `fdv_usd`, else `/coins/{id}` · `total_volume` / FDV |
+| Price stability (7d) | 15 | 7-day move + daily volatility (std dev of log returns) | Pool OHLCV (key mode), else `/coins/{id}/market_chart?days=7` |
+| Holder concentration | 10 | Share owned by the top 10 wallets (neutral 5/10 when neither source answers) | Solana RPC `getTokenLargestAccounts`, fallback CoinGecko `top_holders` (key mode) |
+| Listing & track record | 15 | Listed on CoinGecko (+7) + pool age (+0–8; trending pool, or key-mode top pool) | `/coins/{id}` + pool data |
 
 **Verdict:** ≥ 70 RESEARCH · 40–69 CAUTION · < 40 AVOID.
 Research only — not financial advice.
@@ -104,7 +113,7 @@ throttled, with clear messages (and stale-cache fallback) on rate limits.
 
 | Endpoint | Role in the product | Free demo (no key) |
 |---|---|---|
-| `GET /onchain/networks/solana/trending_pools` + `/new_pools` | Watchlist pools; resolve a mint → pool; liquidity, FDV, volume, pool age | ⚠️ **Unreliable** — CoinGecko serves these for a few calls, then answers 401 for a while, then serves them again (verified 8 Dec 2026). Treated as opportunistic enrichment; a failure never breaks a memo. |
+| `GET /onchain/networks/solana/trending_pools` + `/new_pools` | Watchlist pools; resolve a mint → pool; liquidity, FDV, volume, pool age | ⚠️ **Unreliable** — CoinGecko serves these for a few calls, then answers 401 for a while, then serves them again (verified 8 Dec 2026). Treated as opportunistic enrichment; a failure never breaks a memo. Reliable with a key (Pro base URL). |
 | `GET /coins/list?include_platform=true` | Resolve any mint → CoinGecko id (backbone of mint lookup) | ✅ Works |
 | `GET /coins/{id}` | Identity, logo, categories, market cap, FDV, volume, ATH, Solana mint cross-check | ✅ Works |
 | `GET /coins/{id}/market_chart?vs_currency=usd&days=7` | 7d change + realised volatility | ✅ Works |
@@ -114,8 +123,10 @@ throttled, with clear messages (and stale-cache fallback) on rate limits.
 | `GET /coins/markets?category=` | Watchlist (Solana ecosystem) + nearest-cap comparables | ✅ Works |
 | `GET /coins/categories` | Map category display names → ids for `/coins/markets` | ✅ Works |
 | `GET /onchain/simple/networks/solana/token_price/{address}` | Live token price (key mode) | 🔑 401 without key |
-| `GET /onchain/networks/solana/tokens/{address}/info` | GT Score, holder count, description (key mode) | 🔑 401 without key |
+| `GET /onchain/networks/solana/tokens/{address}/info` | GT Score, description, websites, Twitter handle (key mode). The endpoint does **not** return a holder count. | 🔑 401 without key |
 | `GET /onchain/networks/solana/tokens/{address}?include=top_pools` | Top pools (key mode) | 🔑 401 without key |
+| `GET /onchain/networks/solana/pools/{pool}` | Top-pool detail (key mode): pool name, DEX, reserves, volume, FDV, creation date → pool age | 🔑 401 without key |
+| `GET /onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder shares (key mode, Analyst+); fallback when Solana RPC rate-limits | 🔑 404 without key |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day` | Pool OHLCV volatility (key mode) | 🔑 401 without key |
 
 Verified live with `curl` on 8 Dec 2026 from the public demo API. The key-gated
@@ -183,9 +194,17 @@ long-tail-scout/
   it is much faster.
 - On-chain pool endpoints flap between 200 and 401 in free mode (see table above);
   the product is designed to degrade gracefully, but pool-only tokens are scouted
-  best when the endpoints answer or with a key.
+  best when the endpoints answer or with a key. With a key they are stable.
 - The public Solana RPC rate-limits `getTokenLargestAccounts`, so holder
-  concentration is often unavailable and scored neutral.
+  concentration is often unavailable from the RPC and scored neutral — unless a
+  key is set, in which case CoinGecko `top_holders` fills it in (labelled in the
+  memo and trace).
+- Pool OHLCV and the coin's `market_chart` can disagree on the 7d move (verified
+  on CLAUDIA, 8 Dec 2026: market_chart +86% vs pool OHLCV about −3%): the
+  market chart uses hourly points and caught an intraday dip on 1 Dec, while the
+  pool OHLCV uses daily closes. Both numbers stay visible in the agent trace
+  with their sources; the memo's 7d move comes from the pool OHLCV when a pool
+  is available.
 
 ## Team
 

@@ -98,18 +98,18 @@ function renderMemo(d) {
       ${kv('Mint authority', mi ? (mi.mintAuthority ? '<span class="down">ACTIVE ⚠</span>' : '<span class="up">Revoked ✓</span>') : 'Unknown', 'Solana RPC getAccountInfo')}
       ${kv('Freeze authority', mi ? (mi.freezeAuthority ? '<span class="down">ACTIVE ⚠</span>' : '<span class="up">Revoked ✓</span>') : 'Unknown', 'Solana RPC getAccountInfo')}
       ${kv('Total supply', mi ? fmtNum(mi.supply) : '—', 'Solana RPC getAccountInfo')}
-      ${kv('Top-10 holder share', d.holderConcentration ? d.holderConcentration.top10SharePct.toFixed(1) + '%' : 'Unavailable (RPC limit)', 'Solana RPC getTokenLargestAccounts')}
+      ${kv('Top-10 holder share', d.holderConcentration ? d.holderConcentration.top10SharePct.toFixed(1) + '%' : 'Unavailable (RPC limit)', d.holderConcentration?.source || 'Solana RPC getTokenLargestAccounts')}
       ${d.keyExtras?.gtScore != null ? kv('GT Score', String(d.keyExtras.gtScore), 'GET /onchain/networks/solana/tokens/{address}/info (key mode)') : kv('GT Score', 'Needs CoinGecko API key', 'key-gated endpoint — not called in demo mode')}
       ${d.keyExtras?.holders != null ? kv('Holders (CoinGecko)', fmtNum(d.keyExtras.holders), 'GET /onchain/networks/solana/tokens/{address}/info (key mode)') : ''}
     </div>
     ${coin?.categories?.length ? `<p class="note">Categories: ${coin.categories.map(esc).join(', ')}</p>` : ''}
-    ${pool ? `<p class="note">Top pool: ${esc(pool.name)} on ${esc(pool.dex || '—')} · created ${esc((pool.poolCreatedAt || '').slice(0, 10))} (${pool.poolAgeDays != null ? Math.floor(pool.poolAgeDays) + ' days ago' : '—'})</p>` : '<p class="note">No trending/new pool found for this mint — liquidity data below may be missing.</p>'}`;
+    ${pool ? `<p class="note">Top pool: ${esc(pool.name)} on ${esc(pool.dex || '—')} · created ${esc((pool.poolCreatedAt || '').slice(0, 10))} (${pool.poolAgeDays != null ? Math.floor(pool.poolAgeDays) + ' days ago' : '—'})</p>` : (d.keyPool ? `<p class="note">Top pool (key mode): ${esc(d.keyPool.name)} on ${esc(d.keyPool.dex || '—')} · created ${esc((d.keyPool.poolCreatedAt || '').slice(0, 10))} (${d.keyPool.poolAgeDays != null ? Math.floor(d.keyPool.poolAgeDays) + ' days ago' : '—'}) · reserves ${fmtUsd(d.keyPool.liquidityUsd)}</p>` : '<p class="note">No trending/new pool found for this mint — liquidity data below may be missing.</p>')}`;
 
   const liquidity = `
     <h3>2 · Liquidity</h3>
     <div class="kv">
-      ${kv('Top pool', pool ? esc(pool.name) : '—', 'GET /onchain/networks/solana/trending_pools')}
-      ${kv('Liquidity (USD)', fmtUsd(pool?.liquidityUsd), 'trending_pools · reserve_in_usd')}
+      ${kv('Top pool', pool ? esc(pool.name) : (d.keyPool ? esc(d.keyPool.name) + ' <small>(key mode)</small>' : '—'), pool ? 'GET /onchain/networks/solana/trending_pools' : (d.keyPool ? 'GET /onchain/networks/solana/pools/{pool} (key mode)' : '—'))}
+      ${kv('Liquidity (USD)', fmtUsd(pool?.liquidityUsd ?? d.keyPool?.liquidityUsd), pool ? 'trending_pools · reserve_in_usd' : (d.keyPool ? 'pool detail · reserve_in_usd (key mode)' : '—'))}
       ${kv('FDV', fmtUsd(pool?.fdvUsd ?? coin?.fdvUsd), 'trending_pools · fdv_usd')}
       ${kv('Market cap', fmtUsd(coin?.marketCapUsd ?? pool?.marketCapUsd), 'GET /coins/{id} · market_cap')}
       ${kv('Volume 24h', fmtUsd(pool?.volume24hUsd ?? coin?.volume24hUsd), 'trending_pools · volume_usd.h24')}
@@ -121,12 +121,12 @@ function renderMemo(d) {
     <div class="kv">
       ${kv('Live price', d.price.liveUsd != null ? fmtUsd(d.price.liveUsd) : '—', d.price.source || 'GET /simple/price')}
       ${kv('Change 24h', `<span class="${pctCls(d.price.change24hPct)}">${fmtPct(d.price.change24hPct)}</span>`, 'GET /coins/{id} · market_data')}
-      ${kv('Change 7d', `<span class="${pctCls(d.price.change7dPct)}">${fmtPct(d.price.change7dPct)}</span>`, 'GET /coins/{id}/market_chart?days=7')}
+      ${kv('Change 7d', `<span class="${pctCls(d.price.change7dPct)}">${fmtPct(d.price.change7dPct)}</span>`, d.volatility.source || 'GET /coins/{id}/market_chart?days=7')}
       ${kv('Daily volatility', d.volatility.dailyPct != null ? d.volatility.dailyPct.toFixed(1) + '%' : '—', d.volatility.source || 'market_chart')}
       ${kv('All-time high', fmtUsd(coin?.athUsd), 'GET /coins/{id} · market_data')}
       ${kv('Down from ATH', fmtPct(coin?.athChangePct), 'GET /coins/{id} · market_data')}
     </div>
-    <p class="note">Volatility = standard deviation of log returns from the 7-day price history. In free demo mode the pool OHLCV endpoint needs an API key, so volatility comes from the coin price history instead.</p>`;
+    <p class="note">Volatility = standard deviation of log returns from the 7-day price history${d.mode === 'pro' ? ' (pool OHLCV when a pool is available, otherwise coin price history).' : ' (in free demo mode the pool OHLCV endpoint needs an API key, so volatility comes from the coin price history instead).'}</p>`;
 
   const comps = d.comparables?.length ? `
     <h3>4 · Comparables — nearest by market cap</h3>
